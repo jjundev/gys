@@ -1,0 +1,509 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<title>실습보고서</title>
+<style>
+@page { size: A4; margin: 18mm 16mm 18mm 16mm; }
+html, body {
+  font-family: "Malgun Gothic", "맑은 고딕", "Noto Sans CJK KR", sans-serif;
+  font-size: 10.5pt;
+  line-height: 1.55;
+  color: #1a1a1a;
+}
+body { max-width: 100%; margin: 0; padding: 0; }
+h1 { font-size: 20pt; border-bottom: 2px solid #333; padding-bottom: 6px; margin-top: 0; }
+h2 { font-size: 15pt; border-bottom: 1px solid #999; padding-bottom: 4px; margin-top: 22px; page-break-after: avoid; }
+h3 { font-size: 12.5pt; margin-top: 16px; page-break-after: avoid; }
+h4 { font-size: 11.5pt; margin-top: 12px; page-break-after: avoid; }
+p, li { orphans: 3; widows: 3; }
+table { border-collapse: collapse; margin: 8px 0 14px 0; width: 100%; font-size: 9.8pt; page-break-inside: avoid; }
+th, td { border: 1px solid #888; padding: 4px 8px; text-align: left; vertical-align: top; }
+th { background: #f0f0f0; font-weight: 600; }
+code { font-family: "Consolas", "D2Coding", monospace; font-size: 9.5pt; background: #f4f4f4; padding: 1px 4px; border-radius: 3px; }
+pre { background: #f6f8fa; border: 1px solid #ddd; border-radius: 4px; padding: 8px 10px; overflow-x: auto; page-break-inside: avoid; }
+pre code { background: transparent; padding: 0; }
+blockquote { border-left: 4px solid #bbb; padding: 4px 12px; color: #444; margin: 10px 0; background: #fafafa; }
+img { max-width: 100%; height: auto; display: block; margin: 6px auto; page-break-inside: avoid; }
+em { color: #555; }
+hr { border: none; border-top: 1px solid #ccc; margin: 18px 0; }
+ul, ol { padding-left: 22px; }
+.figcap { text-align: center; font-style: italic; color: #555; font-size: 9.8pt; margin-top: -2px; margin-bottom: 12px; }
+</style>
+</head>
+<body>
+<h1>스마트폰 안드로이드 앱을 이용한 HC-05 블루투스 서보모터 제어 실습 보고서</h1>
+<table>
+<thead>
+<tr>
+<th>항목</th>
+<th>내용</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>과목명</td>
+<td>지능형융합시스템설계</td>
+</tr>
+<tr>
+<td>실습 주제</td>
+<td>스마트폰 안드로이드 앱을 이용한 HC-05 블루투스 서보모터 제어</td>
+</tr>
+<tr>
+<td>학번</td>
+<td>202220953</td>
+</tr>
+<tr>
+<td>이름</td>
+<td>신현준</td>
+</tr>
+<tr>
+<td>학과</td>
+<td>전자공학과</td>
+</tr>
+<tr>
+<td>담당 교수</td>
+<td>이승항</td>
+</tr>
+<tr>
+<td>제출일</td>
+<td>2026년 6월 2일</td>
+</tr>
+</tbody>
+</table>
+<hr>
+<h2>1. 실습 개요</h2>
+<h3>1.1 실습 주제</h3>
+<p>스마트폰(안드로이드)에서 동작하는 네이티브 앱이 마스터(master)가 되어, 슬레이브(slave)로 설정한 HC-05 블루투스 모듈에 연결하고, 앱의 슬라이더/버튼으로 입력한 각도(0~180°)를 무선으로 전송하여 Arduino UNO에 연결된 서보모터를 제어하는 시스템을 구현한다. 이전 실습이 두 대의 아두이노를 마스터-슬레이브로 묶어 가변저항 값을 무선 전송했던 것과 달리, 본 실습은 <strong>마스터 측 아두이노 + 가변저항을 스마트폰 앱으로 대체</strong>한 구성이다.</p>
+<h3>1.2 실습 목적</h3>
+<ol>
+<li>안드로이드 블루투스 스택의 <strong>본딩(페어링)과 SPP(Serial Port Profile) 연결</strong> 절차를 이해한다.</li>
+<li>HC-05를 슬레이브로 동작시키고, 앱(master)이 능동적으로 연결을 맺는 비대칭 구조를 실습한다.</li>
+<li>앱과 펌웨어 사이의 통신 규약(ASCII 각도 + 줄바꿈)을 정의하고 양쪽을 일치시키는 과정을 익힌다.</li>
+<li>슬라이더 연속 입력의 전송 폭주를 막는 소프트웨어 설계(최신값만 전송)를 이해한다.</li>
+</ol>
+<h3>1.3 수행 환경</h3>
+<table>
+<thead>
+<tr>
+<th>항목</th>
+<th>사양</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>MCU 보드</td>
+<td>Arduino UNO</td>
+</tr>
+<tr>
+<td>무선 모듈</td>
+<td>HC-05 Bluetooth Module (slave 설정)</td>
+</tr>
+<tr>
+<td>액추에이터</td>
+<td>SG90 서보모터 × 1</td>
+</tr>
+<tr>
+<td>마스터</td>
+<td>안드로이드 스마트폰 (Android 7.0 / API 24 이상)</td>
+</tr>
+<tr>
+<td>앱 개발 환경</td>
+<td>Android Studio, Kotlin + Jetpack Compose (Material3)</td>
+</tr>
+<tr>
+<td>펌웨어 환경</td>
+<td>Arduino IDE</td>
+</tr>
+<tr>
+<td>통신</td>
+<td>Bluetooth Classic SPP / 운용 UART 9600 baud</td>
+</tr>
+</tbody>
+</table>
+<hr>
+<h2>2. 이론적 배경</h2>
+<h3>2.1 사이버네틱스 관점에서의 제어 사슬</h3>
+<p>이번 실습은 <strong>사람의 입력(스마트폰 화면 조작) → 디지털 부호화(각도 정수) → 무선 채널(BT SPP) → 액추에이터(서보 회전) → 물리적 자세</strong>로 이어지는 단방향 제어 사슬을 구현한다. 이전 실습에서 입력원이었던 가변저항이 스마트폰 UI로 바뀌었을 뿐, 입력을 출력 도메인으로 사상(map)하고 무선으로 전달해 물리량으로 재현한다는 제어 구조 자체는 동일하다. 입력원이 교체되어도 같은 제어 골격이 유지된다는 점이 사이버네틱스적 관점의 핵심이다.</p>
+<h3>2.2 블루투스 SPP와 마스터/슬레이브</h3>
+<p>Bluetooth는 2.4 GHz ISM 대역에서 통상 10 m 이내 단거리 무선 통신을 담당하는 규격이다. HC-05는 Bluetooth Classic의 <strong>SPP(Serial Port Profile)</strong> 를 지원해, 무선 링크 위에 가상의 시리얼 포트(RFCOMM)를 올려 양방향 바이트 스트림을 주고받는다. 연결은 비대칭적이어서, 한쪽이 <strong>마스터</strong>로서 능동적으로 연결을 시도하고 다른 쪽이 <strong>슬레이브</strong>로서 수동으로 수락한다. 본 실습에서는 <strong>스마트폰이 마스터, HC-05가 슬레이브</strong>이므로, 슬레이브 측 HC-05만 설정하면 되고 이전 실습에서 마스터에 필요했던 <code>AT+BIND</code>/<code>AT+CMODE</code>는 사용하지 않는다.</p>
+<h3>2.3 HC-05의 두 가지 동작 모드와 EN 핀</h3>
+<p>HC-05는 전원이 인가되는 순간의 EN(KEY) 핀 상태로 부팅 모드가 결정된다.</p>
+<table>
+<thead>
+<tr>
+<th>모드</th>
+<th>진입 조건(부팅 시 EN)</th>
+<th>보드레이트</th>
+<th>용도</th>
+<th>LED 패턴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>AT(명령) 모드</td>
+<td>EN HIGH</td>
+<td>38400 (고정)</td>
+<td>설정 변경</td>
+<td>느린 점멸(2초당 1회)</td>
+</tr>
+<tr>
+<td>통신 모드</td>
+<td>EN LOW / 미연결</td>
+<td>사용자 설정(보통 9600)</td>
+<td>실제 데이터 통신</td>
+<td>빠른 점멸 / 연결 시 2회 점멸</td>
+</tr>
+</tbody>
+</table>
+<p>EN은 데이터 통로(TXD/RXD)와 무관한 <strong>설정용 스위치</strong>이며, 통신 모드로 운용할 때는 연결할 필요가 없다. 이 특성은 본 실습의 트러블슈팅(8.1)과 직접 연결된다.</p>
+<h3>2.4 안드로이드 블루투스: 본딩(페어링) vs 스캔</h3>
+<p>안드로이드에서 블루투스 기기에 접근하는 방식은 두 가지다.</p>
+<ul>
+<li><strong>스캔(discovery)</strong>: 주변 기기를 능동 탐색. Android에서는 위치 정보로 악용될 수 있어 <strong>위치 권한</strong>이 필요하다.</li>
+<li><strong>본딩(bonding/페어링) 기기 사용</strong>: 시스템 설정에서 이미 페어링해 둔 기기 목록만 사용. 스캔을 하지 않으므로 <strong>위치 권한이 불필요</strong>하다.</li>
+</ul>
+<p>본 실습의 앱은 후자를 택했다. 즉 시스템 설정에서 HC-05를 먼저 페어링해 두면, 앱은 그 본딩된 기기 목록만 보여주고 선택 시 SPP로 연결한다. 따라서 앱이 요구하는 권한은 Android 12(API 31) 이상에서의 <code>BLUETOOTH_CONNECT</code> 런타임 권한뿐이고, 위치 권한은 요구하지 않는다. SPP 연결에는 표준 UUID <code>00001101-0000-1000-8000-00805F9B34FB</code>를 사용한다.</p>
+<h3>2.5 서보 PWM 제어와 앱-펌웨어 통신 규약</h3>
+<p>RC 서보는 주기적 PWM의 펄스 폭으로 목표 각도를 지정하며, Arduino <code>Servo</code> 라이브러리의 <code>servo.write(각도)</code>가 이를 추상화한다. 앱과 펌웨어는 다음 규약으로 통신한다.</p>
+<blockquote>
+<p>앱은 각 명령을 <strong>ASCII 십진 정수(0~180) + 줄바꿈(<code>\n</code>)</strong> 으로 전송한다. 예) 90도 → <code>90\n</code>
+펌웨어는 한 줄씩 읽어 <code>servo.write(각도)</code>로 적용한다.</p>
+</blockquote>
+<p>이 텍스트 기반 규약은 사람이 읽기 쉬워 디버깅이 용이하고, 줄바꿈으로 명령 경계를 명확히 구분한다는 장점이 있다.</p>
+<hr>
+<h2>3. 실습 장비 및 부품</h2>
+<h3>3.1 부품 목록</h3>
+<table>
+<thead>
+<tr>
+<th>부품</th>
+<th>수량</th>
+<th>비고</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Arduino UNO</td>
+<td>1</td>
+<td>서보 구동 + HC-05 호스트</td>
+</tr>
+<tr>
+<td>HC-05 Bluetooth Module</td>
+<td>1</td>
+<td>slave 로 설정</td>
+</tr>
+<tr>
+<td>SG90 서보모터</td>
+<td>1</td>
+<td>3선(VCC/GND/PWM)</td>
+</tr>
+<tr>
+<td>안드로이드 스마트폰</td>
+<td>1</td>
+<td>마스터(앱 실행)</td>
+</tr>
+<tr>
+<td>USB 케이블</td>
+<td>1</td>
+<td>보드 전원/업로드</td>
+</tr>
+<tr>
+<td>점퍼 와이어</td>
+<td>다수</td>
+<td></td>
+</tr>
+<tr>
+<td>(선택) 외부 5V 어댑터</td>
+<td>1</td>
+<td>서보 전원 분리용</td>
+</tr>
+</tbody>
+</table>
+<h3>3.2 핀 사용 요약</h3>
+<table>
+<thead>
+<tr>
+<th>핀</th>
+<th>용도</th>
+<th>비고</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>5V / GND</td>
+<td>공통 전원·접지</td>
+<td>HC-05 + 서보 공통</td>
+</tr>
+<tr>
+<td>D2</td>
+<td>HC-05 TXD 수신</td>
+<td>SoftwareSerial RX</td>
+</tr>
+<tr>
+<td>D3</td>
+<td>HC-05 RXD 송신</td>
+<td>SoftwareSerial TX</td>
+</tr>
+<tr>
+<td>D8</td>
+<td>HC-05 EN</td>
+<td><strong>AT 셋업 시에만</strong>, 운용 시 분리</td>
+</tr>
+<tr>
+<td>D9 (PWM~)</td>
+<td>서보 신호</td>
+<td><code>ServoControl.ino</code>의 <code>SERVO_PIN = 9</code></td>
+</tr>
+</tbody>
+</table>
+<hr>
+<h2>4. 회로 구성</h2>
+<h3>4.1 시스템 구성</h3>
+<pre><code>[스마트폰 앱(master)]  --BT SPP--&gt;  [HC-05(slave)]  --UART(D2/D3)--&gt;  [Arduino UNO]  --PWM(D9)--&gt;  [Servo]
+</code></pre>
+<p>스마트폰이 마스터로서 HC-05에 연결하고, HC-05는 수신한 바이트를 UART로 Arduino에 전달하며, Arduino는 이를 각도로 해석해 서보를 구동한다.</p>
+<h3>4.2 운용 결선 (통신 모드)</h3>
+<p><img alt="슬레이브 측 결선도" src="_build_img/slave%20%EC%97%B0%EA%B2%B0%EB%8F%84.jpg" style="width:80%;" /></p>
+<p><em>그림 1. HC-05(slave) + Arduino UNO + 서보 결선. 본 사진은 이전 마스터-슬레이브 실습의 슬레이브 측 결선을 재사용한 것으로, 사진 상 서보 신호선은 D10이지만 </em><em>본 실습에서는 <code>ServoControl.ino</code> 기준 D9</em><em> 를 사용한다.</em></p>
+<table>
+<thead>
+<tr>
+<th>Arduino UNO</th>
+<th>↔</th>
+<th>부품</th>
+<th>핀/선</th>
+<th>역할</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>5V / GND</td>
+<td>→</td>
+<td>HC-05</td>
+<td>VCC / GND</td>
+<td>전원</td>
+</tr>
+<tr>
+<td>D2</td>
+<td>←</td>
+<td>HC-05</td>
+<td>TXD</td>
+<td>BT→MCU (SoftwareSerial RX)</td>
+</tr>
+<tr>
+<td>D3</td>
+<td>→</td>
+<td>HC-05</td>
+<td>RXD (직결)</td>
+<td>MCU→BT (SoftwareSerial TX)</td>
+</tr>
+<tr>
+<td>5V / GND</td>
+<td>→</td>
+<td>Servo</td>
+<td>빨강 / 갈색</td>
+<td>전원</td>
+</tr>
+<tr>
+<td><strong>D9</strong> (PWM~)</td>
+<td>→</td>
+<td>Servo</td>
+<td>주황</td>
+<td>각도 제어 신호</td>
+</tr>
+</tbody>
+</table>
+<h3>4.3 AT 셋업 결선 (설정 시에만)</h3>
+<table>
+<thead>
+<tr>
+<th>Arduino UNO</th>
+<th>↔</th>
+<th>HC-05</th>
+<th>역할</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>5V / GND</td>
+<td>→</td>
+<td>VCC / GND</td>
+<td>전원</td>
+</tr>
+<tr>
+<td>D2</td>
+<td>←</td>
+<td>TXD</td>
+<td>SoftwareSerial RX</td>
+</tr>
+<tr>
+<td>D3</td>
+<td>→</td>
+<td>RXD</td>
+<td>SoftwareSerial TX</td>
+</tr>
+<tr>
+<td>D8</td>
+<td>→</td>
+<td>EN/KEY</td>
+<td>HIGH 출력으로 AT 모드 진입</td>
+</tr>
+</tbody>
+</table>
+<h3>4.4 결선 주의사항</h3>
+<ul>
+<li><strong>TX/RX 교차 결선</strong>: 한쪽 송신이 다른 쪽 수신으로 가도록 D2↔TXD, D3↔RXD로 엇갈려 연결한다.</li>
+<li><strong>공통 GND</strong>: 서보를 외부 전원으로 구동하더라도 Arduino GND와 반드시 묶어야 PWM 기준 전위가 일치한다.</li>
+<li><strong>EN은 운용 시 분리</strong>: 셋업이 끝나면 EN(D8) 점퍼선을 떼고 전원을 재인가해야 통신 모드로 부팅된다(8.1 참조).</li>
+<li><strong>(선택) RXD 레벨</strong>: HC-05 RXD는 3.3 V 로직이라 D3의 5 V를 1k/2k 분압으로 낮추면 장기 신뢰성이 좋아진다. 다만 본 실습 모듈은 보드 내부 보호 회로가 있어 직결로 정상 동작했다.</li>
+<li><strong>USB 전원 마진</strong>: 노트북 USB 포트의 공급 전류가 부족하면 서보 기동 시 전압 강하로 보드가 리셋될 수 있다. 증상이 나타나면 외부 5V 어댑터로 서보 전원을 분리한다.</li>
+</ul>
+<hr>
+<h2>5. 실습 절차</h2>
+<p>실습은 슬레이브 설정 → 펌웨어 업로드 → 페어링 → 앱 연결·제어의 순서로 진행한다.</p>
+<h3>5.1 1단계: HC-05 슬레이브 설정 및 확인</h3>
+<p><code>bt_at_setup.ino</code>(패스스루 스케치)를 업로드하고 EN(D8) HIGH 상태로 AT 모드에 진입한 뒤, 시리얼 모니터(보드레이트 9600, 라인엔딩 <strong>Both NL &amp; CR</strong>)에서 현재 설정을 확인한다. 본 실습에서 슬레이브는 이름 <code>SLAVE01</code>, 역할 slave, 운용 보드레이트 9600으로 사용한다.</p>
+<pre><code>AT            → OK            (연결 확인)
+AT+ROLE?      → +ROLE:0       (슬레이브인지 확인; 아니면 AT+ROLE=0)
+AT+UART?      → +UART:9600,0,0 (펌웨어와 일치 확인; 다르면 AT+UART=9600,0,0)
+AT+NAME?      → +NAME:SLAVE01 (검색 시 식별용 이름)
+AT+CLASS=1    → OK            (일부 폰의 BT 검색 인식 문제 해결)
+</code></pre>
+<blockquote>
+<p>이름·역할·보드레이트가 이미 맞으면 위 조회만으로 충분하다. <code>AT+ORGL</code>(공장 초기화)은 이름과 UART 설정까지 모두 지워 재설정이 필요하므로, 처음부터 다시 설정할 때에 한해 실행한다. 마스터는 스마트폰이므로 <code>AT+BIND</code>/<code>AT+CMODE</code>는 사용하지 않는다.</p>
+</blockquote>
+<h3>5.2 2단계: 서보 펌웨어 업로드</h3>
+<p>서보 제어 펌웨어 <code>ServoControl.ino</code>를 Arduino에 업로드한다. 서보 신호선은 D9, HC-05 통신은 SoftwareSerial(D2/D3) 9600 baud를 사용한다.</p>
+<h3>5.3 3단계: 스마트폰 페어링</h3>
+<p>EN(D8) 선을 분리한 상태에서 HC-05에 전원을 인가해 통신 모드(빠른 점멸)로 부팅시킨다. 스마트폰 <strong>설정 → 블루투스</strong>에서 <code>SLAVE01</code>을 찾아 페어링한다(PIN 기본값 <code>1234</code>, 안 되면 <code>0000</code>).</p>
+<h3>5.4 4단계: 앱 연결 및 제어</h3>
+<p>앱(ServoBtControl)을 실행하고 <strong>"블루투스 연결"</strong> 을 누르면, (Android 12+에서) <code>BLUETOOTH_CONNECT</code> 권한 요청 후 <strong>페어링된 기기 목록</strong>이 뜬다. 목록에서 <code>SLAVE01</code>을 선택하면 상태 카드가 "연결됨"으로 바뀐다. 이후 슬라이더를 움직이거나 프리셋 버튼(0/30/60/90, 120/150/180)을 누르면 해당 각도가 무선 전송되어 서보가 즉시 회전한다.</p>
+<hr>
+<h2>6. 코드 분석</h2>
+<h3>6.1 펌웨어 <code>ServoControl.ino</code> — 수신 후 서보 구동</h3>
+<p>HC-05에서 한 줄(한 명령)을 읽어 정수 각도로 변환하고, 0~180° 범위로 제한해 서보에 적용한다.</p>
+<pre><code class="language-cpp">#include &lt;SoftwareSerial.h&gt;
+#include &lt;Servo.h&gt;
+
+SoftwareSerial BTSerial(2, 3); // RX, TX
+Servo servo;
+const int SERVO_PIN = 9;
+
+void setup() {
+  Serial.begin(9600);     // PC 디버그
+  BTSerial.begin(9600);   // HC-05 통신 보드레이트
+  servo.attach(SERVO_PIN);
+  servo.write(90);        // 시작 각도(중앙)
+}
+
+void loop() {
+  if (BTSerial.available()) {
+    String line = BTSerial.readStringUntil('\n'); // 한 명령 = 한 줄
+    line.trim();
+    if (line.length() &gt; 0) {
+      int angle = constrain(line.toInt(), 0, 180);
+      servo.write(angle);
+    }
+  }
+}
+</code></pre>
+<p><code>readStringUntil('\n')</code>으로 명령 경계를 줄바꿈 기준으로 잘라 읽고, <code>constrain</code>으로 범위 밖 값으로부터 서보를 보호한다. 통신 보드레이트(9600)는 앱·HC-05 운용 설정과 반드시 일치해야 글자 깨짐이 없다.</p>
+<h3>6.2 앱 송신부 <code>BluetoothManager.kt</code> — 연결 소유와 전송 폭주 방지</h3>
+<p>앱에서 가장 중요한 설계는 <strong>소켓 수명을 한 곳(싱글톤)이 소유</strong>하고, <strong>슬라이더 연속 입력을 최신값만 전송</strong>하도록 한 점이다.</p>
+<pre><code class="language-kotlin">// 1) SPP 표준 UUID 로 RFCOMM 소켓 연결 (공개 API 우선, 실패 시 리플렉션 폴백)
+private val SPP_UUID = UUID.fromString(&quot;00001101-0000-1000-8000-00805F9B34FB&quot;)
+val ok = tryConnect(device, primary = true) || tryConnect(device, primary = false)
+
+// 2) CONFLATED 채널 + 단일 writer 코루틴: 항상 &quot;가장 최신 각도&quot;만 전송
+private fun startWriter() {
+    val ch = Channel&lt;Int&gt;(Channel.CONFLATED)
+    writerJob = scope.launch {
+        var lastSent = -1
+        for (angle in ch) {
+            if (angle == lastSent) continue          // 같은 각도 재전송 안 함
+            outStream?.write(&quot;$angle\n&quot;.toByteArray(Charsets.US_ASCII))
+            outStream?.flush()
+            lastSent = angle
+        }
+    }
+}
+</code></pre>
+<p>슬라이더는 짧은 시간에 수십 개의 값을 만들어내는데, 이를 그대로 9600 bps 링크로 보내면 버퍼가 밀려 지연·끊김이 생긴다. <code>Channel.CONFLATED</code>는 미처리 값을 최신 하나로 덮어쓰고, 단일 writer 코루틴이 직전 전송값과 같으면 건너뛰어 <strong>중복·폭주를 이중으로 차단</strong>한다. 또한 공개 API <code>createRfcommSocketToServiceRecord</code>가 1차 경로이고, 일부 모듈에서 실패할 때만 리플렉션(<code>createRfcommSocket(1)</code>) 폴백을 best-effort로 시도한다.</p>
+<h3>6.3 앱 상태/UI — 단일 액티비티 + Compose</h3>
+<p>앱은 <strong>단일 액티비티 + Jetpack Compose</strong> 구조로, 프래그먼트를 사용하지 않는다. <code>BluetoothManager</code>의 연결 상태, 화면 각도, 본딩 기기 목록을 <code>combine</code>으로 묶어 하나의 <code>UiState</code> 스냅샷으로 노출하고, <code>ControlScreen</code>이 이를 그린다.</p>
+<pre><code class="language-kotlin">val uiState: StateFlow&lt;UiState&gt; =
+    combine(BluetoothManager.state, angle, devices) { conn, ang, devs -&gt;
+        UiState(conn = conn, angle = ang, bondedDevices = devs)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState())
+
+fun setAngle(value: Int) {
+    val clamped = value.coerceIn(0, 180)
+    angle.value = clamped
+    if (BluetoothManager.state.value is ConnState.Connected) BluetoothManager.send(clamped)
+}
+</code></pre>
+<p>기기 선택 다이얼로그는 스캔 결과가 아니라 <strong>본딩된 기기 목록</strong>(<code>adapter.bondedDevices</code>)만 표시하므로, 스캔/위치 권한 없이 동작한다(2.4 참조).</p>
+<hr>
+<h2>7. 실험 결과</h2>
+<h3>7.1 슬레이브 설정 및 페어링</h3>
+<p>HC-05를 EN 분리 상태에서 통신 모드로 부팅한 뒤, 스마트폰 시스템 설정의 블루투스 검색 목록에 설정한 이름 <code>SLAVE01</code>이 정상적으로 나타났고 PIN 입력으로 페어링이 완료되었다.</p>
+<h3>7.2 앱 연결</h3>
+<p>앱에서 "블루투스 연결" → 권한 허용 → 페어링 목록에서 <code>SLAVE01</code> 선택 시, 상태 카드가 "연결 중…"을 거쳐 "연결됨: SLAVE01"로 전이했고, HC-05 LED가 2초당 2회 점멸하는 연결 패턴으로 바뀌었다.</p>
+<h3>7.3 실시간 서보 제어</h3>
+<p>앱의 슬라이더를 0°에서 180°까지 천천히 끌자 서보가 끊김 없이 같은 흐름으로 회전했고, 프리셋 버튼(예: 90°, 180°)을 누르면 해당 각도로 즉시 이동했다. 슬라이더를 빠르게 흔들어도 전송 폭주로 인한 지연·먹통 없이 마지막 위치를 정확히 추종해, 6.2의 폭주 방지 설계가 의도대로 동작함을 확인했다.</p>
+<hr>
+<h2>8. 발생한 문제 및 대응 방안</h2>
+<p>본 절은 실습 중 실제 발생한 문제 2건(8.1, 8.2)과 사전 검토에서 식별한 잠재적 문제 2건(8.3, 8.4)을 정리한다.</p>
+<h3>8.1 스마트폰 페어링 실패 — EN 선을 분리해야 성공 (실제 발생)</h3>
+<p><strong>증상</strong>: 스마트폰에서 HC-05 페어링/연결이 되지 않았다.</p>
+<p><strong>진단 과정</strong>: 모듈 LED가 느린 2초 주기로 점멸하는 것을 보고 통신 모드가 아니라 AT 모드로 부팅된 상태임을 의심했다. AT 셋업에 쓰던 EN(D8) 점퍼선이 연결된 채였다.</p>
+<p><strong>원인</strong>: HC-05는 <strong>전원이 인가되는 순간의 EN 핀 상태로 모드를 결정</strong>한다. EN이 HIGH면 38400 AT 모드로 부팅되어 통신 모드로 광고하지 않으므로, 스마트폰이 정상적으로 페어링할 수 없다.</p>
+<p><strong>해결</strong>: <strong>EN(D8) 점퍼선을 물리적으로 분리</strong>하고 전원을 재인가하자 LED가 빠른 점멸(통신 모드)로 바뀌었고, 곧바로 페어링에 성공했다. 이후 셋업이 끝나면 항상 EN 선을 떼고 운용하는 것을 표준 절차로 삼았다.</p>
+<h3>8.2 모터 제어 시작 전 무반응 — USB 파워 사이클로 해결 (실제 발생)</h3>
+<p><strong>증상</strong>: 페어링·업로드를 마쳤는데도 모터 제어가 곧바로 시작되지 않았다.</p>
+<p><strong>진단 과정</strong>: 코드와 결선을 점검했으나 결함이 없었고, <strong>노트북과 연결된 아두이노 USB 케이블(파란 선)을 뺐다가 다시 꽂자</strong> 정상적으로 제어가 시작되었다.</p>
+<p><strong>원인(추정)</strong>: USB 케이블을 다시 꽂으면 Arduino와 (그 5V로 전원을 받는) HC-05가 함께 <strong>콜드 부팅</strong>되면서, 직전의 잔류 상태(설정 직후 상태·소프트 리셋 잔상)가 정리되고 깨끗한 통신 모드로 재진입한 것으로 추정된다. 다만 이는 단정할 수 없으며, <strong>USB 커넥터의 일시적 접촉 불량이나 순간적인 전원 강하</strong>가 재연결로 해소된 것일 가능성도 있다.</p>
+<p><strong>해결</strong>: 운용 직전 USB를 한 번 재인가(파워 사이클)하는 것을 절차에 포함했다. 증상이 반복되면 케이블/포트를 점검하거나 서보 전원을 외부로 분리한다.</p>
+<h3>8.3 페어링 "오류 507" 등 폰 측 페어링 실패 (잠재적)</h3>
+<p><strong>증상</strong>: 페어링 시도 시 오류 코드(예: 507)가 표시되며 실패.</p>
+<p><strong>원인 후보</strong>: 폰에 남은 옛 페어링/이름 캐시, 반복 시도로 인한 일시 차단.</p>
+<p><strong>대응</strong>: 폰에서 해당 기기 삭제 → 설정 → 앱 → (시스템 앱 표시) → Bluetooth → 캐시 삭제 → 블루투스 재시작 또는 폰 재부팅 후 재페어링.</p>
+<h3>8.4 통신은 되는데 글자 깨짐/오동작 (잠재적)</h3>
+<p><strong>증상</strong>: 연결은 되지만 서보가 엉뚱하게 움직이거나 값이 깨짐.</p>
+<p><strong>원인</strong>: HC-05 운용 보드레이트(<code>AT+UART</code>)가 펌웨어 <code>BTSerial.begin(9600)</code>과 불일치.</p>
+<p><strong>대응</strong>: AT 모드에서 <code>AT+UART=9600,0,0</code>으로 맞춰 양쪽 보드레이트를 9600으로 통일한다.</p>
+<hr>
+<h2>9. 결론 및 고찰</h2>
+<h3>9.1 학습 성과</h3>
+<ul>
+<li>안드로이드의 <strong>본딩 기반 SPP 연결</strong>과 위치 권한이 불필요한 이유(스캔 미사용)를 이해했다.</li>
+<li>HC-05를 <strong>슬레이브 단독으로 설정</strong>하고, 마스터(스마트폰)가 능동 연결하는 비대칭 구조를 실습했다.</li>
+<li>앱-펌웨어 간 <strong>텍스트 통신 규약(각도 + 줄바꿈)</strong> 을 정의하고 양쪽 보드레이트·파서를 일치시켰다.</li>
+<li>슬라이더 연속 입력의 <strong>전송 폭주를 방지하는 소프트웨어 설계</strong>(CONFLATED 채널 + 최신값 전송)를 코드 수준에서 이해했다.</li>
+</ul>
+<h3>9.2 사이버네틱스 관점에서의 의미</h3>
+<p>이전 실습이 가변저항이라는 물리 입력을 무선으로 서보에 전달했다면, 본 실습은 입력원을 <strong>스마트폰 UI</strong>로 추상화했다. 입력 장치가 바뀌어도 "입력 → 부호화 → 무선 전송 → 액추에이터"라는 제어 사슬은 동일하게 유지되며, CONFLATED 전송은 의미 없는 중간값을 버리고 최신 목표만 전달한다는 점에서 잡음·과부하를 억제하는 보정에 해당한다. 이는 사이버네틱스가 강조하는 "정보 흐름의 본질은 매개체와 무관하게 보존된다"는 관점을 잘 보여준다.</p>
+<h3>9.3 향후 확장 방향</h3>
+<ol>
+<li><strong>양방향 통신</strong>: 서보의 실제 위치/상태를 앱으로 회신해 폐루프 피드백을 구현한다.</li>
+<li><strong>BLE 전환</strong>: HC-05(Classic) 대신 BLE 모듈로 바꿔 저전력·다중 연결을 실험한다.</li>
+<li><strong>센서 연동</strong>: 이전 자이로 실습의 MPU6050 각도를 앱이 표시하거나, 앱에서 모드를 전환해 수동 제어와 센서 추종을 오가는 통합 시스템으로 확장한다.</li>
+</ol>
+<blockquote>
+<p>참고로 본 실습은 이전 블루투스 실습 보고서의 "향후 확장 방향 1: 휴대폰 BT 앱으로 마스터를 대체"를 실제로 구현한 것에 해당한다.</p>
+</blockquote>
+<hr>
+<h2>10. 참고자료</h2>
+<ol>
+<li>강의자료: <code>Android/모바일 안드로이드앱 과 모터제어(최종포함).pdf</code></li>
+<li>안드로이드 앱 소스: <code>E:\AndroidLab\ServoBtControl</code>
+   - <code>MainActivity.kt</code> — 권한·블루투스 활성화·Compose 진입
+   - <code>bluetooth/BluetoothManager.kt</code> — 소켓 소유·CONFLATED 전송
+   - <code>ui/ControlScreen.kt</code>, <code>ui/MainViewModel.kt</code> — 화면·상태 결합</li>
+<li>서보 펌웨어: <code>E:\AndroidLab\ServoBtControl\arduino\ServoControl\ServoControl.ino</code></li>
+<li>HC-05 AT 셋업 스케치: <code>bt_at_setup/bt_at_setup.ino</code> (같은 디렉토리)</li>
+<li>이전 실습 보고서: <code>블루투스_실습보고서_202220953_신현준.pdf</code> (아두이노 마스터-슬레이브 구성)</li>
+</ol>
+</body>
+</html>
